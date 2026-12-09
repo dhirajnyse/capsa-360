@@ -28,8 +28,8 @@ if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name ===
   db.exec('ALTER TABLE users ADD COLUMN deleted_at TEXT');
 }
 
-function appUrl(key) {
-  const value = process.env[key]?.trim();
+function appUrl(key, fallback = null) {
+  const value = process.env[key]?.trim() || fallback;
 
   if (!value) return null;
 
@@ -46,28 +46,36 @@ function appUrl(key) {
 
 const apps = [
   {
-    id:'hr',
-    name:'Human Resources',
-    short:'HR',
-    description:'Manage employee attendance, time records, payroll and workforce operations.',
-    tag:'Timekeeping & Payroll',
-    url:appUrl('HR_APP_URL')
+    id: 'ceo',
+    name: 'CEO',
+    short: 'CEO',
+    description: 'Oversee company-wide operations, performance and strategic activities.',
+    tag: 'Executive oversight',
+    url: appUrl('CEO_APP_URL', 'https://autonexa.ai/capsa/app/ceo/')
   },
   {
-    id:'tender',
-    name:'Tender & Contracts',
-    short:'Tenders',
-    description:'Manage opportunities, tender submissions and contract records.',
-    tag:'Commercial operations',
-    url:appUrl('TENDER_APP_URL')
+    id: 'hr',
+    name: 'Human Resources',
+    short: 'HR',
+    description: 'Manage employee attendance, time records, payroll and workforce operations.',
+    tag: 'Timekeeping & Payroll',
+    url: appUrl('HR_APP_URL')
   },
   {
-    id:'project',
-    name:'Project Management',
-    short:'Projects',
-    description:'Monitor project progress, milestones and delivery activities.',
-    tag:'Project delivery',
-    url:appUrl('PROJECT_APP_URL')
+    id: 'tender',
+    name: 'Tender & Contracts',
+    short: 'Tenders',
+    description: 'Manage opportunities, tender submissions and contract records.',
+    tag: 'Commercial operations',
+    url: appUrl('TENDER_APP_URL')
+  },
+  {
+    id: 'project',
+    name: 'Project Management',
+    short: 'Projects',
+    description: 'Monitor project progress, milestones and delivery activities.',
+    tag: 'Project delivery',
+    url: appUrl('PROJECT_APP_URL')
   }
 ];
 
@@ -78,7 +86,8 @@ const validPassword = p => typeof p === 'string' && p.length >= 12 && p.length <
 const validEmail = e => typeof e === 'string' && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const normEmail = e => typeof e === 'string' ? e.trim().toLowerCase() : '';
 
-const audit = (actor, action, target = null) => db.prepare('INSERT INTO audit(actor,action,target) VALUES(?,?,?)').run(actor,action,target);
+const audit = (actor, action, target = null) =>
+  db.prepare('INSERT INTO audit(actor,action,target) VALUES(?,?,?)').run(actor,action,target);
 
 async function passwordHash(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -113,7 +122,9 @@ function fail(status,message) {
 function permissions(user) {
   return user.role === 'superadmin'
     ? ids
-    : db.prepare('SELECT app FROM permissions WHERE user_id=?').all(user.id).map(p => p.app);
+    : db.prepare('SELECT app FROM permissions WHERE user_id=?')
+        .all(user.id)
+        .map(p => p.app);
 }
 
 function safeUser(user) {
@@ -134,13 +145,10 @@ function transaction(fn) {
 
   try {
     const value = fn();
-
     db.exec('COMMIT');
-
     return value;
   } catch (err) {
     db.exec('ROLLBACK');
-
     throw err;
   }
 }
@@ -194,7 +202,8 @@ function session(req) {
 
   const key = hashToken(token);
 
-  const user = db.prepare('SELECT u.* FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token=? AND s.expires>? AND u.active=1 AND u.deleted_at IS NULL').get(key,Date.now());
+  const user = db.prepare('SELECT u.* FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token=? AND s.expires>? AND u.active=1 AND u.deleted_at IS NULL')
+    .get(key,Date.now());
 
   return user ? {user,key} : null;
 }
@@ -264,9 +273,7 @@ setInterval(() => {
   const now = Date.now();
 
   for (const [key,value] of attempts) {
-    if (value.until < now) {
-      attempts.delete(key);
-    }
+    if (value.until < now) attempts.delete(key);
   }
 
   db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
@@ -314,15 +321,14 @@ async function main() {
           '/':['index.html','text/html; charset=utf-8'],
           '/index.html':['index.html','text/html; charset=utf-8'],
           '/styles.css':['styles.css','text/css; charset=utf-8'],
+          '/layout.css':['layout.css','text/css; charset=utf-8'],
           '/app.js':['app.js','text/javascript; charset=utf-8'],
           '/assets/CapsaLogo.png':['assets/CapsaLogo.png','image/png']
         };
 
         const file = Object.hasOwn(files,route) ? files[route] : null;
 
-        if (!file) {
-          fail(404,'Not found.');
-        }
+        if (!file) fail(404,'Not found.');
 
         const filename = path.join(__dirname,'public',file[0]);
 
@@ -529,7 +535,7 @@ async function main() {
         });
       }
 
-      const launch = route.match(/^\/api\/apps\/(hr|tender|project)\/launch$/);
+      const launch = route.match(/^\/api\/apps\/(ceo|hr|tender|project)\/launch$/);
 
       if (launch && method === 'POST') {
         if (!permissions(user).includes(launch[1])) {
