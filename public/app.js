@@ -45,7 +45,43 @@ let editing = null;
 let currentView = 'overview';
 let toastTimer;
 
-function element(tag, cls, value) {
+const emailPanel = document.createElement('div');
+
+emailPanel.id = 'email-panel';
+emailPanel.hidden = true;
+
+emailPanel.innerHTML = `
+  <div class="section-heading">
+    <h2>Change email address</h2>
+  </div>
+  <p class="muted">
+    Update your superadmin login email. You will need to sign in again using the new address.
+  </p>
+  <form id="change-email">
+    <label for="current-email">Current email address</label>
+    <input id="current-email" type="email" autocomplete="username" readonly>
+    <label for="new-email">New email address</label>
+    <input id="new-email" type="email" required maxlength="254">
+    <label for="email-password">Current password</label>
+    <input id="email-password" type="password" autocomplete="current-password" required maxlength="128">
+    <p id="email-error" class="error" role="alert" hidden></p>
+    <button class="primary" type="submit">Update email address</button>
+  </form>
+`;
+
+$('change-password').insertAdjacentElement('afterend',emailPanel);
+
+function syncEmailPanel() {
+  emailPanel.hidden = !user || user.role !== 'superadmin' || user.mustChange;
+
+  $('change-email').reset();
+
+  $('current-email').value = user?.email || '';
+
+  showError('email-error');
+}
+
+function element(tag,cls,value) {
   const e = document.createElement(tag);
 
   if (cls) {
@@ -59,28 +95,30 @@ function element(tag, cls, value) {
   return e;
 }
 
-function notify(message, error = false) {
+function notify(message,error = false) {
   const t = $('toast');
 
   t.textContent = message;
-  t.classList.toggle('error-toast', error);
+
+  t.classList.toggle('error-toast',error);
+
   t.hidden = false;
 
   clearTimeout(toastTimer);
 
   toastTimer = setTimeout(() => {
     t.hidden = true;
-  }, 4500);
+  },4500);
 }
 
-function showError(id, message = '') {
+function showError(id,message = '') {
   const el = $(id);
 
   el.textContent = message;
   el.hidden = !message;
 }
 
-async function api(url, method = 'GET', body) {
+async function api(url,method = 'GET',body) {
   const options = {
     method,
     credentials:'same-origin',
@@ -91,10 +129,12 @@ async function api(url, method = 'GET', body) {
 
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
+
     options.body = JSON.stringify(body);
   }
 
-  const response = await fetch(url, options);
+  const response = await fetch(url,options);
+
   const data = await response.json();
 
   if (!response.ok) {
@@ -111,9 +151,10 @@ async function api(url, method = 'GET', body) {
 function handle(error) {
   if (error.status === 401) {
     showLogin();
-    notify('Please sign in again.', true);
+
+    notify('Please sign in again.',true);
   } else {
-    notify(error.message, true);
+    notify(error.message,true);
   }
 }
 
@@ -134,9 +175,12 @@ function showLogin() {
   $('login-form').reset();
   $('change-password').reset();
 
+  syncEmailPanel();
+
   showError('login-error');
 
   $('password').type = 'password';
+
   $('toggle-password').textContent = 'Show';
 }
 
@@ -151,6 +195,8 @@ function initials(name) {
 async function enterPortal(nextUser) {
   user = nextUser;
 
+  syncEmailPanel();
+
   $('login').hidden = true;
   $('portal').hidden = false;
 
@@ -161,9 +207,11 @@ async function enterPortal(nextUser) {
     : 'Employee';
 
   $('avatar').textContent = initials(user.name);
+
   $('welcome').textContent = `Welcome, ${user.name.split(' ')[0]}.`;
 
   $('admin-nav').hidden = user.role !== 'superadmin' || user.mustChange;
+
   $('explore').disabled = user.mustChange;
 
   document.querySelectorAll('[data-view]').forEach(b => {
@@ -176,10 +224,12 @@ async function enterPortal(nextUser) {
 
   if (user.mustChange) {
     await navigate('settings');
+
     return;
   }
 
   await loadApps();
+
   await navigate('overview');
 }
 
@@ -239,6 +289,7 @@ function renderApps() {
   }
 
   $('access-count').textContent = String(apps.length).padStart(2,'0');
+
   $('overview-count').textContent = `${apps.length} assigned`;
 }
 
@@ -273,7 +324,9 @@ async function launch(id) {
 }
 
 async function navigate(view) {
-  if (!user) return;
+  if (!user) {
+    return;
+  }
 
   if (user.mustChange) {
     view = 'settings';
@@ -418,21 +471,25 @@ function renderUsers() {
 
   if (!filtered.length) {
     const row = element('tr');
+
     const td = element('td','muted','No accounts found.');
 
     td.colSpan = 5;
 
     row.append(td);
+
     rows.append(row);
   }
 }
 
-async function deleteUser(target, button) {
+async function deleteUser(target,button) {
   const confirmed = window.confirm(
     `Delete ${target.name} (${target.email})? This will revoke portal access and remove the account from the user list. Its activity history will be retained.`
   );
 
-  if (!confirmed) return;
+  if (!confirmed) {
+    return;
+  }
 
   button.disabled = true;
 
@@ -459,6 +516,7 @@ function openUser(target = null) {
     : 'Create user';
 
   $('user-name').value = target?.name || '';
+
   $('user-email').value = target?.email || '';
 
   $('user-password').required = !editing;
@@ -480,6 +538,7 @@ function openUser(target = null) {
 
 async function loadAudit() {
   const data = await api('/api/admin/audit');
+
   const rows = $('audit-rows');
 
   rows.replaceChildren();
@@ -509,16 +568,18 @@ async function loadAudit() {
 
   if (!data.events.length) {
     const row = element('tr');
+
     const td = element('td','muted','No activity yet.');
 
     td.colSpan = 4;
 
     row.append(td);
+
     rows.append(row);
   }
 }
 
-function busy(form, state) {
+function busy(form,state) {
   form.querySelectorAll('button[type=submit]').forEach(b => {
     b.disabled = state;
   });
@@ -553,6 +614,7 @@ $('login-form').addEventListener('submit',async e => {
 
 $('toggle-password').addEventListener('click',() => {
   const p = $('password');
+
   const show = p.type === 'password';
 
   p.type = show ? 'text' : 'password';
@@ -633,6 +695,7 @@ $('user-form').addEventListener('submit',async e => {
     );
 
     $('user-dialog').close();
+
     $('user-form').reset();
 
     notify(editing ? 'Account updated.' : 'Account created.');
@@ -656,6 +719,7 @@ $('change-password').addEventListener('submit',async e => {
 
   if ($('new-password').value !== $('confirm-password').value) {
     notify('New passwords do not match.',true);
+
     return;
   }
 
@@ -680,6 +744,47 @@ $('change-password').addEventListener('submit',async e => {
     notify('Password updated.');
   } catch (error) {
     handle(error);
+  } finally {
+    busy(e.target,false);
+  }
+});
+
+$('change-email').addEventListener('submit',async e => {
+  e.preventDefault();
+
+  showError('email-error');
+
+  const newEmail = $('new-email').value.trim().toLowerCase();
+
+  const confirmed = window.confirm(
+    `Change your login email to ${newEmail}? You will be signed out of all portal sessions.`
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  busy(e.target,true);
+
+  try {
+    await api('/api/email','POST',{
+      newEmail,
+      currentPassword:$('email-password').value
+    });
+
+    showLogin();
+
+    $('email').value = newEmail;
+
+    notify('Email updated. Sign in with your new email.');
+  } catch (error) {
+    $('email-password').value = '';
+
+    if (error.status === 401) {
+      handle(error);
+    } else {
+      showError('email-error',error.message);
+    }
   } finally {
     busy(e.target,false);
   }

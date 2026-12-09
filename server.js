@@ -30,6 +30,7 @@ if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name ===
 
 function appUrl(key) {
   const value = process.env[key]?.trim();
+
   if (!value) return null;
 
   try {
@@ -45,28 +46,28 @@ function appUrl(key) {
 
 const apps = [
   {
-    id: 'hr',
-    name: 'Human Resources',
-    short: 'HR',
-    description: 'Manage employee attendance, time records, payroll and workforce operations.',
-    tag: 'Timekeeping & Payroll',
-    url: appUrl('HR_APP_URL')
+    id:'hr',
+    name:'Human Resources',
+    short:'HR',
+    description:'Manage employee attendance, time records, payroll and workforce operations.',
+    tag:'Timekeeping & Payroll',
+    url:appUrl('HR_APP_URL')
   },
   {
-    id: 'tender',
-    name: 'Tender & Contracts',
-    short: 'Tenders',
-    description: 'Manage opportunities, tender submissions and contract records.',
-    tag: 'Commercial operations',
-    url: appUrl('TENDER_APP_URL')
+    id:'tender',
+    name:'Tender & Contracts',
+    short:'Tenders',
+    description:'Manage opportunities, tender submissions and contract records.',
+    tag:'Commercial operations',
+    url:appUrl('TENDER_APP_URL')
   },
   {
-    id: 'project',
-    name: 'Project Management',
-    short: 'Projects',
-    description: 'Monitor project progress, milestones and delivery activities.',
-    tag: 'Project delivery',
-    url: appUrl('PROJECT_APP_URL')
+    id:'project',
+    name:'Project Management',
+    short:'Projects',
+    description:'Monitor project progress, milestones and delivery activities.',
+    tag:'Project delivery',
+    url:appUrl('PROJECT_APP_URL')
   }
 ];
 
@@ -82,31 +83,31 @@ const audit = (actor, action, target = null) => db.prepare('INSERT INTO audit(ac
 async function passwordHash(password) {
   const salt = crypto.randomBytes(16).toString('hex');
 
-  const key = await scrypt(password, salt, 64, {
-    N: 32768,
-    r: 8,
-    p: 1,
-    maxmem: 64 * 1024 * 1024
+  const key = await scrypt(password,salt,64,{
+    N:32768,
+    r:8,
+    p:1,
+    maxmem:64 * 1024 * 1024
   });
 
   return `${salt}:${key.toString('hex')}`;
 }
 
-async function verify(password, stored) {
-  const [salt, key] = stored.split(':');
+async function verify(password,stored) {
+  const [salt,key] = stored.split(':');
 
-  const actual = await scrypt(password, salt, 64, {
-    N: 32768,
-    r: 8,
-    p: 1,
-    maxmem: 64 * 1024 * 1024
+  const actual = await scrypt(password,salt,64,{
+    N:32768,
+    r:8,
+    p:1,
+    maxmem:64 * 1024 * 1024
   });
 
-  return crypto.timingSafeEqual(actual, Buffer.from(key, 'hex'));
+  return crypto.timingSafeEqual(actual,Buffer.from(key,'hex'));
 }
 
-function fail(status, message) {
-  throw Object.assign(new Error(message), { status });
+function fail(status,message) {
+  throw Object.assign(new Error(message),{status});
 }
 
 function permissions(user) {
@@ -117,14 +118,14 @@ function permissions(user) {
 
 function safeUser(user) {
   return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    active: !!user.active,
-    mustChange: !!user.must_change,
-    permissions: permissions(user),
-    createdAt: user.created_at
+    id:user.id,
+    name:user.name,
+    email:user.email,
+    role:user.role,
+    active:!!user.active,
+    mustChange:!!user.must_change,
+    permissions:permissions(user),
+    createdAt:user.created_at
   };
 }
 
@@ -133,15 +134,18 @@ function transaction(fn) {
 
   try {
     const value = fn();
+
     db.exec('COMMIT');
+
     return value;
   } catch (err) {
     db.exec('ROLLBACK');
+
     throw err;
   }
 }
 
-function assign(id, list) {
+function assign(id,list) {
   db.prepare('DELETE FROM permissions WHERE user_id=?').run(id);
 
   for (const app of list) {
@@ -149,7 +153,7 @@ function assign(id, list) {
   }
 }
 
-function validateUser(body, creating) {
+function validateUser(body,creating) {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email = normEmail(body.email);
 
@@ -168,13 +172,13 @@ function validateUser(body, creating) {
   return {
     name,
     email,
-    permissions: [...new Set(body.permissions)],
-    active: body.active !== false ? 1 : 0
+    permissions:[...new Set(body.permissions)],
+    active:body.active !== false ? 1 : 0
   };
 }
 
-function cookie(res, token, maxAge) {
-  res.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${production ? '; Secure' : ''}`);
+function cookie(res,token,maxAge) {
+  res.setHeader('Set-Cookie',`${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${production ? '; Secure' : ''}`);
 }
 
 function session(req) {
@@ -182,19 +186,21 @@ function session(req) {
     .split(';')
     .map(s => s.trim())
     .find(s => s.startsWith(`${cookieName}=`))
-    ?.slice(cookieName.length+1);
+    ?.slice(cookieName.length + 1);
 
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+    return null;
+  }
 
   const key = hashToken(token);
 
   const user = db.prepare('SELECT u.* FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.token=? AND s.expires>? AND u.active=1 AND u.deleted_at IS NULL').get(key,Date.now());
 
-  return user ? { user, key } : null;
+  return user ? {user,key} : null;
 }
 
-function send(res, status, payload) {
-  res.writeHead(status, {
+function send(res,status,payload) {
+  res.writeHead(status,{
     'Content-Type':'application/json; charset=utf-8'
   });
 
@@ -234,14 +240,14 @@ async function json(req) {
 
 const attempts = new Map();
 
-function limit(key, max = 8) {
+function limit(key,max = 8) {
   const now = Date.now();
   let item = attempts.get(key);
 
   if (!item || item.until < now) {
     item = {
-      count: 0,
-      until: now + 15 * 60 * 1000
+      count:0,
+      until:now + 15 * 60 * 1000
     };
   }
 
@@ -250,6 +256,7 @@ function limit(key, max = 8) {
   }
 
   item.count++;
+
   attempts.set(key,item);
 }
 
@@ -313,7 +320,9 @@ async function main() {
 
         const file = Object.hasOwn(files,route) ? files[route] : null;
 
-        if (!file) fail(404,'Not found.');
+        if (!file) {
+          fail(404,'Not found.');
+        }
 
         const filename = path.join(__dirname,'public',file[0]);
 
@@ -321,7 +330,9 @@ async function main() {
           fail(404,'Not found.');
         }
 
-        res.writeHead(200,{'Content-Type':file[1]});
+        res.writeHead(200,{
+          'Content-Type':file[1]
+        });
 
         return method === 'HEAD'
           ? res.end()
@@ -371,18 +382,20 @@ async function main() {
         const token = newToken();
 
         db.prepare('INSERT INTO sessions VALUES(?,?,?)')
-          .run(hashToken(token),user.id,Date.now()+ttl);
+          .run(hashToken(token),user.id,Date.now() + ttl);
 
         audit(user.id,'login');
 
-        cookie(res,token,ttl/1000);
+        cookie(res,token,ttl / 1000);
 
         return send(res,200,{
           user:safeUser(user)
         });
       }
 
-      if (!auth) fail(401,'Please sign in.');
+      if (!auth) {
+        fail(401,'Please sign in.');
+      }
 
       const user = auth.user;
 
@@ -394,9 +407,12 @@ async function main() {
 
       if (route === '/api/logout' && method === 'POST') {
         db.prepare('DELETE FROM sessions WHERE token=?').run(auth.key);
+
         cookie(res,'',0);
 
-        return send(res,200,{ok:true});
+        return send(res,200,{
+          ok:true
+        });
       }
 
       if (route === '/api/password' && method === 'POST') {
@@ -430,12 +446,12 @@ async function main() {
           db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
 
           db.prepare('INSERT INTO sessions VALUES(?,?,?)')
-            .run(hashToken(token),user.id,Date.now()+ttl);
+            .run(hashToken(token),user.id,Date.now() + ttl);
 
           audit(user.id,'password changed',user.id);
         });
 
-        cookie(res,token,ttl/1000);
+        cookie(res,token,ttl / 1000);
 
         return send(res,200,{
           user:safeUser(db.prepare('SELECT * FROM users WHERE id=?').get(user.id))
@@ -446,12 +462,70 @@ async function main() {
         fail(403,'Change your temporary password first.');
       }
 
+      if (route === '/api/email' && method === 'POST') {
+        if (user.role !== 'superadmin') {
+          fail(403,'Superadmin access required.');
+        }
+
+        limit(`email:${user.id}`);
+
+        const body = await json(req);
+        const email = normEmail(body.newEmail);
+
+        if (!validEmail(email)) {
+          fail(400,'Enter a valid email address.');
+        }
+
+        if (email === user.email) {
+          fail(400,'Choose a different email address.');
+        }
+
+        if (typeof body.currentPassword !== 'string' || !body.currentPassword || body.currentPassword.length > 128) {
+          fail(400,'Enter your current password.');
+        }
+
+        if (!await verify(body.currentPassword,user.password)) {
+          fail(400,'Current password is incorrect.');
+        }
+
+        transaction(() => {
+          const current = session(req);
+
+          if (!current || current.user.id !== user.id || current.user.role !== 'superadmin' || current.user.must_change || current.user.password !== user.password || current.user.email !== user.email) {
+            fail(401,'Please sign in again.');
+          }
+
+          if (db.prepare('SELECT id FROM users WHERE email=? AND id<>?').get(email,user.id)) {
+            fail(409,'Email already exists or belongs to a deleted account.');
+          }
+
+          db.prepare('UPDATE users SET email=? WHERE id=?')
+            .run(email,user.id);
+
+          db.prepare('DELETE FROM sessions WHERE user_id=?')
+            .run(user.id);
+
+          audit(user.id,'email changed',user.id);
+        });
+
+        attempts.delete(`email:${user.id}`);
+
+        cookie(res,'',0);
+
+        return send(res,200,{
+          ok:true
+        });
+      }
+
       if (route === '/api/apps' && method === 'GET') {
         const allowed = permissions(user);
 
         return send(res,200,{
-          apps:apps.filter(a=>allowed.includes(a.id))
-            .map(({url,...a})=>({...a,configured:!!url}))
+          apps:apps.filter(a => allowed.includes(a.id))
+            .map(({url,...a}) => ({
+              ...a,
+              configured:!!url
+            }))
         });
       }
 
@@ -462,7 +536,7 @@ async function main() {
           fail(403,'Application access denied.');
         }
 
-        const app = apps.find(a=>a.id===launch[1]);
+        const app = apps.find(a => a.id === launch[1]);
 
         if (!app.url) {
           fail(409,'Application link has not been configured.');
@@ -496,13 +570,14 @@ async function main() {
           fail(409,'Email already exists or belongs to a deleted account.');
         }
 
-        const id = transaction(()=>{
+        const id = transaction(() => {
           const result = db.prepare("INSERT INTO users(name,email,password,role,active) VALUES(?,?,?,'employee',?)")
             .run(value.name,value.email,hash,value.active);
 
           const id = Number(result.lastInsertRowid);
 
           assign(id,value.permissions);
+
           audit(user.id,'account created',id);
 
           return id;
@@ -545,7 +620,7 @@ async function main() {
           hash = await passwordHash(body.password);
         }
 
-        transaction(()=>{
+        transaction(() => {
           const updated = db.prepare('UPDATE users SET name=?,email=?,active=? WHERE id=? AND deleted_at IS NULL')
             .run(value.name,value.email,value.active,id);
 
@@ -593,6 +668,7 @@ async function main() {
           }
 
           db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+
           db.prepare('DELETE FROM permissions WHERE user_id=?').run(id);
 
           audit(user.id,'account deleted',id);
@@ -627,12 +703,12 @@ async function main() {
 
   server.requestTimeout = 15000;
 
-  server.listen(port,host,()=>{
+  server.listen(port,host,() => {
     console.log(`CAPSA 360° running at http://${host}:${port}`);
   });
 }
 
-main().catch(error=>{
+main().catch(error => {
   console.error(error.message);
   process.exit(1);
 });
